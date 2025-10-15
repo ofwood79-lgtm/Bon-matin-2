@@ -1,0 +1,285 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Check-in du Matin – 5 questions</title>
+  <style>
+    :root{
+      --bg:#0f172a; --card:#111827; --ink:#e5e7eb; --muted:#9ca3af; --accent:#22c55e; --accent2:#60a5fa;
+      --danger:#f43f5e;
+    }
+    html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,Segoe UI,Roboto,Inter,Arial,sans-serif}
+    .wrap{max-width:780px;margin:0 auto;padding:24px}
+    .card{background:var(--card);border:1px solid #1f2937;border-radius:16px;padding:20px;box-shadow:0 10px 30px rgba(0,0,0,.25)}
+    h1{font-size:1.6rem;margin:.2rem 0 1rem}
+    .q{margin:18px 0;padding:16px;border:1px solid #1f2937;border-radius:12px}
+    .q h2{font-size:1.02rem;margin:0 0 .5rem}
+    .choices{display:grid;gap:10px}
+    .choice{display:flex;align-items:flex-start;gap:10px;background:#0b1220;border:1px solid #1f2937;border-radius:10px;padding:12px;cursor:pointer;transition:transform .06s ease, border-color .06s ease}
+    .choice input{margin-top:2px}
+    .choice:hover{transform:translateY(-1px);border-color:#334155}
+    .choice.selected{border-color:var(--accent2);box-shadow:0 0 0 2px rgba(96,165,250,.25) inset}
+    .footer{display:flex;gap:12px;flex-wrap:wrap;justify-content:space-between;margin-top:18px}
+    button{background:var(--accent);border:0;color:#06240f;padding:12px 16px;border-radius:12px;font-weight:700;cursor:pointer}
+    button.secondary{background:#0b1220;color:var(--ink);border:1px solid #1f2937}
+    button:disabled{opacity:.6;cursor:not-allowed}
+    .muted{color:var(--muted);font-size:.92rem}
+    .result{margin-top:18px;padding:16px;border-radius:12px;background:#0b1220;border:1px solid #1f2937}
+    .tags{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
+    .tag{font-size:.78rem;background:#081120;border:1px solid #1f2937;color:#b6c1cc;border-radius:999px;padding:6px 10px}
+    .progress{height:8px;background:#0b1220;border:1px solid #1f2937;border-radius:999px;overflow:hidden;margin:10px 0 2px}
+    .bar{height:100%;background:linear-gradient(90deg,var(--accent2),var(--accent));width:0%}
+    a{color:#93c5fd}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card">
+      <h1>☀️ Check-in du matin</h1>
+      <p class="muted">5 petites questions. 30 secondes. Zéro chichi.</p>
+
+      <div id="quiz"></div>
+
+      <div class="footer">
+        <div style="flex:1 1 auto">
+          <div class="progress" aria-hidden="true"><div class="bar" id="bar"></div></div>
+          <div class="muted"><span id="count">0</span>/5 répondues</div>
+        </div>
+        <div style="display:flex;gap:10px">
+          <button id="resetBtn" class="secondary">Réinitialiser</button>
+          <button id="submitBtn">Voir mon bilan</button>
+        </div>
+      </div>
+
+      <div id="result" class="result" style="display:none">
+        <h2 style="margin:.2rem 0 0">Ton bilan 👇</h2>
+        <p id="summary"></p>
+        <div class="tags" id="tags"></div>
+        <div style="display:flex;gap:10px;margin-top:12px;flex-wrap:wrap">
+          <button id="copyBtn" class="secondary">Copier le résumé</button>
+          <button id="shareBtn" class="secondary">Partager</button>
+        </div>
+        <p class="muted" style="margin-top:10px">Astuce: refais-le demain, compare l’humeur. C’est ton mini baromètre.</p>
+      </div>
+
+    </div>
+    <p class="muted" style="text-align:center;margin-top:14px">
+      Fait avec 💻 — mets ce fichier comme <code>index.html</code> dans ton dépôt GitHub Pages.
+    </p>
+  </div>
+
+  <script>
+    const QUESTIONS = [
+      {
+        t: "Comment tu te sens en te levant aujourd’hui ?",
+        c: [
+          { k:"humeur+", label:"A) Comme un lion : prêt à tout dévorer." },
+          { k:"humeur~", label:"B) Fonctionnel, mais pas de feu d’artifice." },
+          { k:"humeur-", label:"C) J’aurais besoin d’un mode veille prolongée." }
+        ]
+      },
+      {
+        t: "Ton niveau de motivation ce matin ?",
+        c: [
+          { k:"motivation+", label:"A) Full focus, j’ai un plan." },
+          { k:"motivation~", label:"B) Je fais ce que j’ai à faire, sans plus." },
+          { k:"motivation-", label:"C) J’ai déjà négocié mentalement avec mon lit." }
+        ]
+      },
+      {
+        t: "Ta première pensée en te réveillant ?",
+        c: [
+          { k:"mindset+", label:"A) « Let's go, une nouvelle journée. »" },
+          { k:"mindset~", label:"B) « Où est mon café ? »" },
+          { k:"mindset-", label:"C) « Pourquoi la vie commence si tôt ? »" }
+        ]
+      },
+      {
+        t: "Comment ton corps se sent ?",
+        c: [
+          { k:"énergie+", label:"A) Énergique, j’ai presque envie de jogger." },
+          { k:"énergie~", label:"B) Un peu rouillé, mais ça se replace." },
+          { k:"énergie-", label:"C) On dirait que j’ai dormi sur un sac de tournevis." }
+        ]
+      },
+      {
+        t: "Ton intention pour aujourd’hui ?",
+        c: [
+          { k:"intention+", label:"A) Avancer concrètement sur un truc." },
+          { k:"intention~", label:"B) Rester zen, peu importe ce qui arrive." },
+          { k:"intention-", label:"C) Survivre avec le moins d’efforts possible." }
+        ]
+      }
+    ];
+
+    // State
+    const state = { answers: Array(QUESTIONS.length).fill(null) };
+
+    // Render
+    const quizEl = document.getElementById("quiz");
+    const countEl = document.getElementById("count");
+    const barEl = document.getElementById("bar");
+    function render(){
+      quizEl.innerHTML = "";
+      QUESTIONS.forEach((q, qi) => {
+        const qBox = document.createElement("div");
+        qBox.className = "q";
+        qBox.innerHTML = `<h2>${qi+1}. ${q.t}</h2>`;
+        const choices = document.createElement("div");
+        choices.className = "choices";
+        q.c.forEach((opt, oi) => {
+          const id = `q${qi}_o${oi}`;
+          const row = document.createElement("label");
+          row.className = "choice";
+          row.setAttribute("for", id);
+          row.innerHTML = `
+            <input type="radio" name="q${qi}" id="${id}" value="${opt.k}">
+            <div>${opt.label}</div>
+          `;
+          row.addEventListener("click", () => select(qi, oi, row));
+          choices.appendChild(row);
+        });
+        qBox.appendChild(choices);
+        quizEl.appendChild(qBox);
+      });
+      restoreSelections();
+      updateProgress();
+    }
+
+    function select(qi, oi, row){
+      const radios = quizEl.querySelectorAll(`input[name="q${qi}"]`);
+      radios[oi].checked = true;
+      state.answers[qi] = QUESTIONS[qi].c[oi];
+      // toggle selected class
+      quizEl.querySelectorAll(`.q:nth-child(${qi+1}) .choice`).forEach(el=>el.classList.remove("selected"));
+      row.classList.add("selected");
+      updateProgress();
+    }
+
+    function restoreSelections(){
+      state.answers.forEach((ans, qi)=>{
+        if (!ans) return;
+        const idx = QUESTIONS[qi].c.findIndex(o => o.k === ans.k);
+        const row = quizEl.querySelectorAll(`.q:nth-child(${qi+1}) .choice`)[idx];
+        if(row){
+          row.classList.add("selected");
+          quizEl.querySelector(`#q${qi}_o${idx}`).checked = true;
+        }
+      });
+    }
+
+    function updateProgress(){
+      const n = state.answers.filter(Boolean).length;
+      countEl.textContent = n;
+      barEl.style.width = (n/QUESTIONS.length*100).toFixed(0) + "%";
+    }
+
+    function score(){
+      // simple mapping: + = 2, ~ = 1, - = 0
+      let s = 0;
+      const tags = { plus:0, neutre:0, moins:0 };
+      state.answers.forEach(a=>{
+        if(!a) return;
+        if(a.k.endsWith("+")){ s+=2; tags.plus++; }
+        else if(a.k.endsWith("~")){ s+=1; tags.neutre++; }
+        else { tags.moins++; }
+      });
+      const max = QUESTIONS.length*2;
+      return { s, max, tags };
+    }
+
+    function summarize(){
+      const { s, max, tags } = score();
+      const pct = Math.round(s/max*100);
+      let mood;
+      if (pct >= 70) mood = "⚡ T’es en mode action. Profite de l’élan.";
+      else if (pct >= 40) mood = "🌤️ Capable. Un café et ça décolle.";
+      else mood = "🌧️ Doux départ. Priorise le minimum vital puis une micro-victoire.";
+      // Build readable picks
+      const picks = state.answers.map((a,i)=>`Q${i+1}: ${a ? a.label.replace(/^[ABC]\)\s*/,'') : "—"}`).join("\n");
+      const text = `Bilan du matin: ${pct}%\n${mood}\n\nSélections:\n${picks}`;
+      // Tags for quick glance
+      const tagList = [];
+      if(tags.plus) tagList.push(`+${tags.plus} boost`);
+      if(tags.neutre) tagList.push(`${tags.neutre} neutre`);
+      if(tags.moins) tagList.push(`-${tags.moins} ralenti`);
+      return { pct, mood, text, tagList };
+    }
+
+    // Actions
+    document.getElementById("submitBtn").addEventListener("click", ()=>{
+      if(state.answers.some(a=>!a)){
+        alert("Réponds aux 5 questions pour voir ton bilan.");
+        return;
+      }
+      const out = summarize();
+      document.getElementById("summary").textContent = `${out.mood} (score: ${out.pct}%)`;
+      const tags = document.getElementById("tags");
+      tags.innerHTML = "";
+      out.tagList.forEach(t=>{
+        const b = document.createElement("span");
+        b.className = "tag";
+        b.textContent = t;
+        tags.appendChild(b);
+      });
+      document.getElementById("result").style.display = "block";
+      // Smooth scroll
+      document.getElementById("result").scrollIntoView({behavior:"smooth",block:"center"});
+    });
+
+    document.getElementById("resetBtn").addEventListener("click", ()=>{
+      state.answers = Array(QUESTIONS.length).fill(null);
+      render();
+      document.getElementById("result").style.display="none";
+    });
+
+    document.getElementById("copyBtn").addEventListener("click", async ()=>{
+      const out = summarize();
+      try{
+        await navigator.clipboard.writeText(out.text);
+        toast("Résumé copié.");
+      }catch(e){
+        fallbackCopy(out.text);
+      }
+    });
+
+    document.getElementById("shareBtn").addEventListener("click", async ()=>{
+      const out = summarize();
+      if(navigator.share){
+        try{
+          await navigator.share({ title:"Mon check-in du matin", text: out.text });
+        }catch(_){} // user canceled
+      }else{
+        fallbackCopy(out.text);
+      }
+    });
+
+    function fallbackCopy(text){
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select(); document.execCommand("copy");
+      ta.remove();
+      toast("Résumé copié (mode classique).");
+    }
+
+    // Tiny toast
+    function toast(msg){
+      const t = document.createElement("div");
+      t.textContent = msg;
+      t.style.position="fixed"; t.style.left="50%"; t.style.bottom="24px";
+      t.style.transform="translateX(-50%)";
+      t.style.background="#0b1220"; t.style.border="1px solid #1f2937";
+      t.style.color="var(--ink)"; t.style.padding="10px 14px"; t.style.borderRadius="999px";
+      t.style.boxShadow="0 10px 20px rgba(0,0,0,.35)";
+      document.body.appendChild(t);
+      setTimeout(()=>{ t.style.opacity="0"; t.style.transition="opacity .4s"; },1500);
+      setTimeout(()=> t.remove(), 2000);
+    }
+
+    // init
+    render();
+  </script>
+</body>
+</html>
